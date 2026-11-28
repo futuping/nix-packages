@@ -32,8 +32,8 @@ jobs:
       - name: Verify Apple silicon package runner
         run: test "$(/usr/bin/uname -m)" = arm64
 
-      - name: Build and assess the locked ego lite package
-        run: nix run --no-update-lock-file .#ego-lite-package-check
+      - name: Build and assess ego lite from a verified DMG snapshot
+        run: nix run --no-update-lock-file .#ego-lite-ci-check
 
       - name: Verify ShardX Launcher bundle identity, version and architecture
         run: nix run --no-update-lock-file .#shardx-launcher-package-check
@@ -166,6 +166,7 @@ jobs:
           nix eval --raw .#apps.aarch64-darwin.maintainer-check.program >/dev/null
           nix eval --raw --no-update-lock-file .#apps.aarch64-darwin.retry-update-ci.program >/dev/null
           nix eval --raw --no-update-lock-file .#apps.aarch64-darwin.ego-lite-package-check.program >/dev/null
+          nix eval --raw --no-update-lock-file .#apps.aarch64-darwin.ego-lite-ci-check.program >/dev/null
           nix eval --raw --no-update-lock-file .#apps.aarch64-darwin.shardx-launcher-package-check.program >/dev/null
           nix eval --raw --no-update-lock-file .#apps.aarch64-darwin.wordcraft-cli-package-check.program >/dev/null
           nix eval --raw .#apps.aarch64-darwin.update-ego-lite.program >/dev/null

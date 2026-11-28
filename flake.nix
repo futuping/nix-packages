@@ -143,6 +143,9 @@
               program = pkgs.writeShellScript "nix-packages-${name}" ''
                 set -euo pipefail
                 ${pythonEnvironment}
+                ${pkgs.lib.optionalString (name == "update-ego-lite") ''
+                  export NIX_PACKAGES_NIX_STORE=${pkgs.nix}/bin/nix-store
+                ''}
 
                 repository_root="$(cd -- "''${NIX_PACKAGES_REPOSITORY:-$PWD}" && pwd -P)"
                 source_path="$repository_root/${source}"
@@ -331,6 +334,20 @@
           ego-lite-package-check = {
             type = "app";
             program = "${egoLitePackageCheck}";
+          };
+          ego-lite-ci-check = {
+            type = "app";
+            program = "${aarch64DarwinPkgs.writeShellScript "ego-lite-ci-check" ''
+              set -euo pipefail
+              export PATH=${
+                aarch64DarwinPkgs.lib.makeBinPath [
+                  aarch64DarwinPkgs.coreutils
+                  aarch64DarwinPkgs.gitMinimal
+                  aarch64DarwinPkgs.nix
+                ]
+              }
+              exec ${aarch64DarwinPkgs.bash}/bin/bash ${./scripts/check_ego_lite_ci.sh}
+            ''}";
           };
           shardx-launcher-package-check = {
             type = "app";

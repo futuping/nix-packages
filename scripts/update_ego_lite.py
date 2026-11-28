@@ -1,5 +1,7 @@
 #!/usr/bin/env python3
 
+from __future__ import annotations
+
 import argparse
 import base64
 import hashlib
@@ -20,6 +22,7 @@ from scripts.network import with_network_retries
 
 DOWNLOAD_URL = "https://cdn.ego.app/setup/macos/arm64/egolite.dmg"
 DOWNLOAD_HOST = "cdn.ego.app"
+DMG_NAME = "egolite.dmg"
 APP_NAME = "ego lite.app"
 BUNDLE_ID = "com.citrolabs.ego.lite"
 TEAM_ID = "JGQLC6YQYJ"
@@ -337,41 +340,61 @@ def write_source(path: Path, source: dict[str, str]) -> None:
         temporary_path.unlink(missing_ok=True)
 
 
-def update(path: Path, *, check: bool = False) -> bool:
+def import_snapshot(nix_store: str, artifact: Path, digest: str) -> None:
+    # A flat fixed-output fetchurl uses the same path for this name and digest,
+    # independent of its URL. Verify the returned path before publishing a pin.
+    expected = command_output(
+        [nix_store, "--print-fixed-path", "sha256", digest, DMG_NAME],
+        "compute the ego lite fixed-output path",
+    )
+    imported = command_output(
+        [nix_store, "--add-fixed", "sha256", str(artifact)],
+        "import the verified ego lite DMG",
+    )
+    if imported != expected:
+        raise UpdateError("imported ego lite DMG does not match its verified SHA-256")
+    print(f"Imported verified ego lite DMG into {imported}")
+
+
+def update(path: Path, *, check: bool = False, nix_store: str | None = None) -> bool:
     current = read_source(path)
 
     with tempfile.TemporaryDirectory(prefix="ego-lite-update-") as temporary:
-        artifact = Path(temporary) / "egolite.dmg"
+        artifact = Path(temporary) / DMG_NAME
         downloaded_hash, upstream_hash, s3_version_id = download_artifact(
             DOWNLOAD_URL, artifact
         )
         version, bundle_version = inspect_application(artifact)
 
-    current_key = version_key(current["version"])
-    latest_key = version_key(version)
-    if latest_key < current_key:
-        raise UpdateError(
-            f"configured version {current['version']} is newer than upstream {version}"
-        )
-
-    latest = {
-        "version": version,
-        "bundleVersion": bundle_version,
-        "url": DOWNLOAD_URL,
-        "hash": sri_sha256(downloaded_hash),
-        "upstreamHash": f"sha256:{upstream_hash}",
-        "s3VersionId": s3_version_id,
-    }
-
-    if latest_key == current_key:
-        # S3 can assign a new object version to a byte-identical re-upload.
-        # Keep the original provenance without turning transport-only changes
-        # into failures or source churn; all application/content fields must match.
-        identity_keys = EXPECTED_SOURCE_KEYS - {"s3VersionId"}
-        if any(latest[key] != current[key] for key in identity_keys):
+        current_key = version_key(current["version"])
+        latest_key = version_key(version)
+        if latest_key < current_key:
             raise UpdateError(
-                f"upstream artifact for version {version} changed; manual review required"
+                f"configured version {current['version']} is newer than upstream {version}"
             )
+
+        latest = {
+            "version": version,
+            "bundleVersion": bundle_version,
+            "url": DOWNLOAD_URL,
+            "hash": sri_sha256(downloaded_hash),
+            "upstreamHash": f"sha256:{upstream_hash}",
+            "s3VersionId": s3_version_id,
+        }
+        changed = latest_key > current_key
+        if not changed:
+            # A byte-identical upload can receive a new S3 ID. Preserve the
+            # original provenance and reject changes to the content or identity.
+            identity_keys = EXPECTED_SOURCE_KEYS - {"s3VersionId"}
+            if any(latest[key] != current[key] for key in identity_keys):
+                raise UpdateError(
+                    f"upstream artifact for version {version} changed; manual review required"
+                )
+
+        if not check and nix_store:
+            import_snapshot(nix_store, artifact, downloaded_hash)
+
+    if not changed:
         print(f"ego lite {version} is already current")
         return False
 
@@ -398,7 +421,11 @@ def main() -> int:
     arguments = parser.parse_args()
 
     try:
-        changed = update(arguments.source, check=arguments.check)
+        changed = update(
+            arguments.source,
+            check=arguments.check,
+            nix_store=os.environ.get("NIX_PACKAGES_NIX_STORE"),
+        )
     except UpdateError as error:
         print(f"error: {error}", file=sys.stderr)
         return 1

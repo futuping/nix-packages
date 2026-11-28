@@ -207,11 +207,65 @@ class UpdateEgoLiteTests(unittest.TestCase):
                 version="0.4.6.0", bundle_version="4.6.0"
             )
 
-            with download, inspect:
-                changed = update_ego_lite.update(path, check=True)
+            with download, inspect, mock.patch.object(update_ego_lite, "import_snapshot") as seed:
+                changed = update_ego_lite.update(path, check=True, nix_store="/nix-store")
 
             self.assertTrue(changed)
             self.assertEqual(path.read_bytes(), before)
+            seed.assert_not_called()
+
+    def test_import_keeps_the_verified_snapshot_until_before_source_publication(self):
+        for version, bundle_version in (("0.4.5.5", "4.5.5"), ("0.4.6.0", "4.6.0")):
+            with self.subTest(version=version), tempfile.TemporaryDirectory() as directory:
+                path = self.write_source(directory)
+                before = path.read_bytes()
+
+                def download(_url, artifact):
+                    artifact.write_bytes(b"snapshot of the official DMG")
+                    return self.digest, self.digest, self.version_id
+
+                def seed(nix_store, artifact, digest):
+                    self.assertEqual(nix_store, "/nix-store")
+                    self.assertEqual(artifact.name, "egolite.dmg")
+                    self.assertEqual(artifact.read_bytes(), b"snapshot of the official DMG")
+                    self.assertEqual(digest, self.digest)
+                    self.assertEqual(path.read_bytes(), before)
+
+                with (
+                    mock.patch.object(update_ego_lite, "download_artifact", side_effect=download) as fetch,
+                    mock.patch.object(update_ego_lite, "inspect_application", return_value=(version, bundle_version)),
+                    mock.patch.object(update_ego_lite, "import_snapshot", side_effect=seed) as imported,
+                ):
+                    changed = update_ego_lite.update(path, nix_store="/nix-store")
+
+                fetch.assert_called_once()
+                imported.assert_called_once()
+                self.assertEqual(changed, version == "0.4.6.0")
+                self.assertEqual(json.loads(path.read_text())["version"], version)
+
+    def test_mismatched_imported_hash_leaves_newer_candidate_unpublished(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.write_source(directory)
+            before = path.read_bytes()
+            download, inspect = self.mocked_upstream(version="0.4.6.0", bundle_version="4.6.0")
+
+            with (
+                download,
+                inspect,
+                mock.patch.object(update_ego_lite, "command_output", side_effect=[
+                    "/nix/store/expected-egolite.dmg", "/nix/store/other-egolite.dmg"
+                ]) as command,
+                self.assertRaisesRegex(update_ego_lite.UpdateError, "does not match its verified SHA-256"),
+            ):
+                update_ego_lite.update(path, nix_store="/nix-store")
+
+            self.assertEqual(path.read_bytes(), before)
+            self.assertEqual(command.call_args_list[0].args[0], [
+                "/nix-store", "--print-fixed-path", "sha256", self.digest, "egolite.dmg"
+            ])
+            self.assertEqual(command.call_args_list[1].args[0][:3], [
+                "/nix-store", "--add-fixed", "sha256"
+            ])
 
     def application_commands(self, *, invalid_signature=False, copy_failure=False):
         def command_result(command):

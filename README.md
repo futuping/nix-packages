@@ -414,17 +414,23 @@ HFS resource forks and Finder metadata, matching the data files installed by
 Any changed artifact under an unchanged application version also fails for
 manual review. A new S3 object version containing the exact same bytes and
 application metadata is a no-op; the existing source and provenance are kept.
-The native CI and updater workflow also run
-`nix run --no-update-lock-file .#ego-lite-package-check` to verify the final
-Nix bundle's preserved Developer ID signature and notarization.
+The updater imports the verified DMG into the Nix Store at the same fixed
+output path used by the package. It checks that path before changing the source
+pin. The package build can then reuse the exact verified file if the CDN changes
+between the update and the build. The final bundle must still pass
+`.#ego-lite-package-check` for Developer ID signature and notarization.
 
-The CDN URL is mutable: the recorded S3 version ID is provenance metadata,
-not a guaranteed way to retrieve an older installer. A clean build of an old
-pin can fail its hash check after upstream replaces the download. Independent
-updates reduce this stale-pin window; they cannot make the upstream URL
-immutable. Supporting arbitrary historical pins requires an immutable upstream
-download or durable retention of the exact validated artifact. CI keeps
-enforcing the recorded hash.
+Push and pull request CI run `.#ego-lite-ci-check` in a temporary checkout of
+the tested commit. If the CDN has a newer verified release, this check reports
+that it built the newer candidate, and the committed pin stays untouched. The
+scheduled updater publishes changes only after the native package check passes.
+Unexpected bytes for the same application version and failed validations still
+fail both workflows.
+
+The S3 version ID records provenance. The public CDN does not expose a reliable
+download URL for historical DMGs, so an older pin can still fail on a clean
+machine if its exact DMG is missing from the Nix Store and the CDN has replaced
+it. CI does not publish copies of the proprietary installer.
 
 The paused Neomacs update job retains its native build, smoke test and
 standalone flake gates. When enabled, it uploads the validated candidate to the

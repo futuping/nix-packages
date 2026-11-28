@@ -13,6 +13,8 @@ stdenvNoCC.mkDerivation {
   inherit (source) version;
 
   src = fetchurl {
+    # Matches the fixed-output name used when importing a validated download.
+    name = "egolite.dmg";
     inherit (source) url hash;
   };
 
