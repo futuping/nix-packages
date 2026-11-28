@@ -343,6 +343,7 @@
                 aarch64DarwinPkgs.lib.makeBinPath [
                   aarch64DarwinPkgs.coreutils
                   aarch64DarwinPkgs.gitMinimal
+                  aarch64DarwinPkgs.gnutar
                   aarch64DarwinPkgs.nix
                 ]
               }

@@ -1,24 +1,20 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-root=$(git rev-parse --show-toplevel)
 temporary=$(mktemp -d "${TMPDIR:-/tmp}/ego-lite-ci.XXXXXX")
+trap 'rm -rf -- "$temporary"' EXIT
 checkout="$temporary/checkout"
-cleanup() {
-  cd -- "$root"
-  if [[ -f "$checkout/.git" ]]; then
-    git worktree remove --force -- "$checkout"
-  fi
-  rmdir -- "$temporary"
-}
-trap cleanup EXIT
+mkdir -- "$checkout"
+checkout=$(cd -- "$checkout" && pwd -P)
 
-# Validate the checked commit in an isolated worktree. If the official CDN
-# advanced, the updater changes only this candidate and imports its exact DMG.
-git -C "$root" worktree add --quiet --detach "$checkout" HEAD
-cd -- "$checkout"
-NIX_PACKAGES_REPOSITORY="$checkout" nix run --no-update-lock-file .#update-ego-lite
-if ! git diff --quiet -- packages/ego-lite-source.json; then
+# Export tracked files so Nix does not need Git history in a shallow checkout.
+root=$(git rev-parse --show-toplevel)
+git -C "$root" archive --format=tar HEAD | tar -xf - -C "$checkout"
+source="$checkout/packages/ego-lite-source.json"
+original=$(<"$source")
+
+NIX_PACKAGES_REPOSITORY="$checkout" nix run --no-update-lock-file "path:$checkout#update-ego-lite"
+if [[ $(<"$source") != "$original" ]]; then
   echo '::warning title=ego lite CDN advanced::Checking a newer signed DMG. The committed source pin is unchanged and was not built by this check.'
 fi
-nix run --no-update-lock-file .#ego-lite-package-check
+nix run --no-update-lock-file "path:$checkout#ego-lite-package-check"
