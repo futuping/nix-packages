@@ -5,7 +5,8 @@
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
     neomacs = {
-      url = "github:eval-exec/neomacs/main";
+      # Keep this version even when the other inputs are updated.
+      url = "github:eval-exec/neomacs/ac55a92a45fb2c93a98b27d72fffb02b057f9fe5";
       # Reuse upstream's locked build dependencies as well as its package.
     };
   };
@@ -131,6 +132,9 @@
               .github/workflows/*.yml .github/actions/*/action.yml >/dev/null
             ${pkgs.actionlint}/bin/actionlint -shellcheck= .github/workflows/*.yml
             ${python}/bin/python3 --version
+            if [[ "''${1:-}" == --active-ci ]]; then
+              exec ${python}/bin/python3 -m scripts.check_active_ci
+            fi
             exec ${python}/bin/python3 -m unittest discover -s tests
           '';
           makeUpdaterApp =
@@ -255,6 +259,13 @@
       };
 
       checks.aarch64-darwin = {
+        default-module-binary = import ./tests/default-module.nix {
+          lib = nixpkgs.lib;
+          pkgs = aarch64DarwinPkgs;
+          module = self.darwinModules.default;
+          expectedPackages = self.packages.aarch64-darwin;
+          checkToDesk = false;
+        };
         default-module = import ./tests/default-module.nix {
           lib = nixpkgs.lib;
           pkgs = aarch64DarwinPkgs;

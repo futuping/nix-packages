@@ -110,6 +110,19 @@ class RetryDecisionTests(unittest.TestCase):
             {"id": 2, "name": "Update Neomacs after native validation"}
         ])
 
+    def test_binary_capacity_failure_is_retryable_when_frozen_jobs_are_skipped(self):
+        jobs = jobs_fixture()
+        for job in jobs[1:]:
+            job.update(conclusion="skipped", runner_id=None, steps=[])
+        result = self.decide(self.make_client(jobs=jobs))
+        self.assertTrue(result["retry"])
+        self.assertEqual(result["failed_jobs"], [
+            {"id": 1, "name": "Update binary packages on Apple silicon"}
+        ])
+
+        jobs[1]["runner_id"] = 100
+        self.assertFalse(self.decide(self.make_client(jobs=jobs))["retry"])
+
     def test_second_attempt_requests_one_failed_jobs_rerun(self):
         client = self.make_client(run=run_fixture(2))
         result = self.decide(client, attempt=2, apply=True)

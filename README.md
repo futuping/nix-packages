@@ -160,13 +160,9 @@ compares deployed code and resources against the pinned payload while excluding
 only those runtime directories. It never re-signs the app. Quit the ToDesk UI
 before upgrading or disabling it; an unchanged deployment remains usable.
 
-The existing daily workflow monitors the official stable metadata on Linux.
-This JSON-only check does not need a macOS runner or inspect an installer.
-A newer release appears as a notice and in the workflow summary, without
-failing the update workflow each day while manual import is pending. Invalid
-metadata, unexpected URLs, downgrades, and network errors still fail the job.
-A new release requires manual artifact import on macOS, not an unattended
-download or system switch:
+ToDesk is frozen at `5.3.1.0`. Its scheduled release monitor and GitHub
+Actions checks are paused. Maintainers can still query the official metadata
+and manually verify an imported installer from a local checkout:
 
 ```sh
 nix run --no-update-lock-file .#update-todesk -- --report
@@ -184,18 +180,18 @@ or verifies the installer hash.
 
 The importer verifies the installer and app identities, notarization, version,
 architectures, and SHA-256 before changing the source pin. It ignores gray
-rollouts and rejects downgrades and same-version mutations. CI evaluates the
-package, overlay and lifecycle module and tests metadata/transactions offline.
-Native payload verification requires the manually imported PKG and must be run
-by the maintainer before publishing a new pin. These checks do not establish
+rollouts and rejects downgrades and same-version mutations. The full local
+check suite covers the package, overlay, lifecycle module and metadata.
+Native payload verification requires the manually imported PKG and must be
+run by the maintainer before publishing a new pin. These checks do not establish
 that an interactive remote-control session or macOS privacy approvals work.
 
 ## Neomacs
 
-`neomacs` forwards the upstream Apple Silicon Nix package from `main`, retaining
-the upstream flake's own locked build dependencies. `flake.lock` records the
-exact adopted source revision; the input URL no longer freezes one commit.
-This intentionally follows development revisions rather than stable releases.
+`neomacs` forwards the upstream Apple Silicon Nix package at revision
+`ac55a92a45fb2c93a98b27d72fffb02b057f9fe5`, retaining the upstream flake's
+locked build dependencies. The input URL pins the revision so a lock refresh
+keeps this version. Its automatic updates and GitHub Actions checks are paused.
 The package keeps the upstream `neomacs` command and adds
 `Applications/Neomacs.app` for Finder and Dock launching. The app contains the
 [VSCodeEmacs icon](https://github.com/VSCodeEmacs/Emacs/blob/8df69304a75d4a1a86894c6529331da406157333/images/icon.png),
@@ -256,17 +252,12 @@ The launcher also uses upstream's pinned nixpkgs, and the overlay forwards the
 exact same derivation built by CI. Following a consumer's separate nixpkgs pin
 therefore does not change Neomacs's compiler inputs or invalidate its cache.
 
-From a writable checkout, update only Neomacs and retain the candidate lock only
-after a native build and headless package check succeed:
+To move the pin intentionally, first choose a revision in `flake.nix`. From a
+writable checkout, refresh only that input and check the candidate on Apple
+Silicon:
 
 ```sh
-nix run --no-update-lock-file .#update-neomacs
-```
-
-The updater restores the original lock on failure and skips the build if the
-lock is unchanged. To check the currently locked package without updating it:
-
-```sh
+nix flake lock
 nix run --no-update-lock-file .#neomacs-package-check
 ```
 
@@ -325,8 +316,9 @@ Determinate Nix users should put the equivalent two assignments in
 signature verification enabled. The cache is additive to the configured
 upstream caches and does not replace `cache.nixos.org`.
 
-CI publishes only after the native launcher, package, signature, smoke, and
-standalone-lock checks pass. It selects the final package and Crane's small
+When enabled, Neomacs CI publishes only after the native launcher, package,
+signature, smoke, and standalone-lock checks pass. It selects the final package
+and Crane's small
 import-from-derivation source as cache roots, without scanning the whole Store.
 Cachix follows all transitive references from those roots. A fresh Linux runner
 then disables every local and remote builder and proves that the complete
@@ -377,7 +369,8 @@ event, attempt, job states and annotations before requesting a retry, and
 rechecks the run immediately before submitting. Only scheduled and manually
 dispatched updates on `main` qualify; three total attempts exhaust the budget.
 Any actual package failure, ToDesk monitoring error, unknown job or mixed
-failure prevents automatic retry. GitHub may also rerun successful dependent
+failure prevents automatic retry. The two paused jobs may appear as skipped in
+the complete job list. GitHub may also rerun successful dependent
 jobs when retrying a failed prerequisite. Native validation and publication
 gates remain required, and persistent capacity failures remain visible.
 
@@ -392,7 +385,7 @@ Only `--apply` submits the retry. The helper executes trusted `main` and never
 runs artifacts or source from the triggering checkout.
 
 Push/PR validation likewise shares one Apple Silicon runner for the three
-binary package checks. Neomacs keeps its separate native build and cache gates.
+active binary package checks.
 
 Network requests retry transient server errors, rate limits, timeouts, and
 interrupted connections at most three times. Each download attempt starts
@@ -433,15 +426,10 @@ immutable. Supporting arbitrary historical pins requires an immutable upstream
 download or durable retention of the exact validated artifact. CI keeps
 enforcing the recorded hash.
 
-The same daily workflow updates Neomacs in a separate Apple Silicon
-job after the binary update job, even when a package fails. It updates only the
-Neomacs input and its upstream
-dependency lock graph, builds and smoke-tests the candidate, and checks the
-standalone flake, then uploads the candidate to the binary cache before
-committing `flake.lock`. A failed candidate, cache upload, or timeout
-does not publish a Neomacs update or block the preceding DMG updates. The
-120-minute budget accommodates source builds without promising cache hits.
-Consumers still need to refresh their own lock; system activation is manual.
+The paused Neomacs update job retains its native build, smoke test and
+standalone flake gates. When enabled, it uploads the validated candidate to the
+binary cache before committing `flake.lock`. Resuming automatic updates also
+requires explicitly changing the input to follow a branch.
 
 GitHub disables scheduled workflows in inactive public repositories after 60
 days. When no package update has occurred for 30 days, the workflow creates an
@@ -474,15 +462,17 @@ repository's locked Nix and Cachix executables. Set `CACHIX_AUTH_TOKEN` only in
 the publishing process environment; never put a token in the flake, source
 files, URLs, or command arguments. CI obtains it from the repository's
 `CACHIX_AUTH_TOKEN` Actions Secret only for successful publication on `main`.
-Pull requests cannot publish. Daily updates cache the candidate before
-committing its lock, and fail without publishing the lock if upload fails.
+Pull requests cannot publish. When the Neomacs update job is enabled, it
+caches the candidate before committing its lock.
 
-CI also runs the complete offline suite on Python 3.9, the declared minimum
-compatible version, and Python 3.14, the current maintainer version. The
-scheduled workflow uses only the locked Nix entry points. Pull requests and
-pushes also build ego lite and Neomacs on Apple silicon macOS runners, covering
-the final DMG bundle and the upstream source package rather than evaluation
-alone.
+CI runs the active offline tests on Python 3.9 and 3.14. The scheduled workflow
+uses the locked Nix entry points, and push and pull request CI runs the three
+active native package checks on Apple Silicon. The ToDesk and Neomacs offline
+tests remain available through the full local `.#maintainer-check` suite.
+The paused jobs require the repository variables `TODESK_CI_ENABLED` or
+`NEOMACS_CI_ENABLED`, respectively, to be set to `true`. To restore full
+automated coverage, restore the app's offline tests and evaluation probes in
+`Check flake` as well.
 
 On Apple silicon macOS, run an updater manually from the repository root with:
 

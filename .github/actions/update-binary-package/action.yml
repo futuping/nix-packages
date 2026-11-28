@@ -33,7 +33,7 @@ runs:
     - name: Test through the candidate's locked maintainer environment
       shell: bash
       working-directory: candidate
-      run: nix run --no-update-lock-file .#maintainer-check
+      run: nix run --no-update-lock-file .#maintainer-check -- --active-ci
 
     - name: Update the selected package
       env:

@@ -15,11 +15,12 @@ import urllib.request
 
 API_URL = "https://api.github.com"
 WORKFLOW_PATH = ".github/workflows/update-packages.yml"
-NATIVE_JOBS = (
-    "Update binary packages on Apple silicon",
-    "Update Neomacs after native validation",
-)
-KNOWN_JOBS = NATIVE_JOBS + ("Check ToDesk stable release for manual import",)
+BINARY_JOB = "Update binary packages on Apple silicon"
+NEOMACS_JOB = "Update Neomacs after native validation"
+TODESK_JOB = "Check ToDesk stable release for manual import"
+NATIVE_JOBS = (BINARY_JOB, NEOMACS_JOB)
+KNOWN_JOBS = (*NATIVE_JOBS, TODESK_JOB)
+PAUSED_JOBS = (NEOMACS_JOB, TODESK_JOB)
 CAPACITY_FAILURE = (
     "The job was not acquired by Runner of type hosted even after multiple attempts"
 )
@@ -185,6 +186,13 @@ def capacity_jobs(
         names.add(name)
         identifiers.add(identifier)
         if job.get("conclusion") == "success":
+            continue
+        if (
+            name in PAUSED_JOBS
+            and job.get("conclusion") == "skipped"
+            and job.get("runner_id") in (None, 0)
+            and job.get("steps") == []
+        ):
             continue
         if (
             name not in NATIVE_JOBS

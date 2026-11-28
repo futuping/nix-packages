@@ -15,6 +15,7 @@ concurrency:
 jobs:
   monitor-todesk:
     name: Check ToDesk stable release for manual import
+    if: ${{ vars.TODESK_CI_ENABLED == 'true' }}
     # Metadata monitoring does not need a native macOS runner.
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -106,7 +107,9 @@ jobs:
   update-neomacs:
     name: Update Neomacs after native validation
     needs: update-packages
-    if: ${{ always() && !cancelled() && github.ref == 'refs/heads/main' }}
+    if: >-
+      ${{ always() && !cancelled() && github.ref == 'refs/heads/main'
+          && vars.NEOMACS_CI_ENABLED == 'true' }}
     runs-on: macos-15
     timeout-minutes: 120
 

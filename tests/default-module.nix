@@ -3,6 +3,7 @@
   pkgs,
   module,
   expectedPackages,
+  checkToDesk ? true,
   checkNeomacs ? false,
 }:
 
@@ -56,7 +57,9 @@ let
   );
   # Neomacs forces Darwin import-from-derivation on a cold Store. Its complete
   # equality probe runs after the native CI job realizes that dependency.
-  binaryNames = builtins.filter (name: name != "neomacs") (builtins.attrNames expectedPackages);
+  binaryNames = builtins.filter (name: name != "neomacs" && (checkToDesk || name != "todesk")) (
+    builtins.attrNames expectedPackages
+  );
   checks = {
     exportsWholeCatalog = lib.all (name: builtins.hasAttr name catalog) (
       builtins.attrNames expectedPackages
@@ -65,6 +68,10 @@ let
       name: catalog.${name}.drvPath == expectedPackages.${name}.drvPath
     ) binaryNames;
     noApplicationsSelectedByDefault = absent.config.environment.systemPackages == [ ];
+    neomacsDerivationIsUnchanged =
+      !checkNeomacs || catalog.neomacs.drvPath == expectedPackages.neomacs.drvPath;
+  }
+  // lib.optionalAttrs checkToDesk {
     absentToDeskIsDisabled = !absent.config.programs.todesk.enable;
     absentToDeskRetainsCleanup = lib.hasInfix "--disable" (activation absent);
     bareToDeskEnablesManagement = selected.config.programs.todesk.enable;
@@ -75,8 +82,6 @@ let
       == expectedPackages.todesk.drvPath;
     activationRunsOnce =
       builtins.length (lib.splitString "manage_todesk.py" (activation selected)) == 2;
-    neomacsDerivationIsUnchanged =
-      !checkNeomacs || catalog.neomacs.drvPath == expectedPackages.neomacs.drvPath;
   };
 in
 assert lib.all (check: check) (
@@ -84,4 +89,4 @@ assert lib.all (check: check) (
     name: passed: lib.assertMsg passed "Default Darwin module check failed: ${name}"
   ) checks
 );
-expectedPackages.todesk
+if checkToDesk then expectedPackages.todesk else expectedPackages.ego-lite

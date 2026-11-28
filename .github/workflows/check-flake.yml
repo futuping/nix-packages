@@ -43,6 +43,7 @@ jobs:
 
   neomacs-package:
     name: Build Neomacs on Apple silicon
+    if: ${{ vars.NEOMACS_CI_ENABLED == 'true' }}
     needs: [check, python-compatibility, binary-packages]
     runs-on: macos-15
     timeout-minutes: 120
@@ -143,7 +144,7 @@ jobs:
           set -euo pipefail
 
           "$PYTHON" -c 'import os, sys; expected = tuple(map(int, os.environ["EXPECTED_PYTHON"].split("."))); assert sys.version_info[:2] == expected, (sys.version, expected)'
-          "$PYTHON" -m unittest discover -s tests
+          "$PYTHON" -m scripts.check_active_ci
 
   check:
     runs-on: ubuntu-latest
@@ -167,20 +168,15 @@ jobs:
           nix eval --raw --no-update-lock-file .#apps.aarch64-darwin.ego-lite-package-check.program >/dev/null
           nix eval --raw --no-update-lock-file .#apps.aarch64-darwin.shardx-launcher-package-check.program >/dev/null
           nix eval --raw --no-update-lock-file .#apps.aarch64-darwin.wordcraft-cli-package-check.program >/dev/null
-          nix eval --raw --no-update-lock-file .#apps.aarch64-darwin.todesk-package-check.program >/dev/null
           nix eval --raw .#apps.aarch64-darwin.update-ego-lite.program >/dev/null
           nix eval --raw .#apps.aarch64-darwin.update-shardx-launcher.program >/dev/null
           nix eval --raw --no-update-lock-file .#apps.aarch64-darwin.update-wordcraft-cli.program >/dev/null
-          nix eval --raw --no-update-lock-file .#apps.aarch64-darwin.update-todesk.program >/dev/null
-          nix eval --raw .#apps.aarch64-darwin.update-neomacs.program >/dev/null
-          nix eval --raw .#apps.aarch64-darwin.push-neomacs-cache.program >/dev/null
           nix eval --raw .#devShells.x86_64-linux.maintainer.drvPath >/dev/null
           nix eval --raw .#apps.x86_64-linux.maintainer-check.program >/dev/null
           nix eval --raw --no-update-lock-file .#apps.x86_64-linux.retry-update-ci.program >/dev/null
-          nix eval --raw --no-update-lock-file .#apps.x86_64-linux.update-todesk.program >/dev/null
 
       - name: Test through the locked maintainer environment
-        run: nix run --no-update-lock-file .#maintainer-check
+        run: nix run --no-update-lock-file .#maintainer-check -- --active-ci
 
       - name: Check locked binary packages, overlays, and modules
         shell: bash
@@ -190,7 +186,7 @@ jobs:
           nix flake metadata --no-update-lock-file >/dev/null
           # The shared source entry point must expose bare package names and
           # activate lifecycle management only for selected applications.
-          nix eval --raw --no-update-lock-file .#checks.aarch64-darwin.default-module.drvPath >/dev/null
+          nix eval --raw --no-update-lock-file .#checks.aarch64-darwin.default-module-binary.drvPath >/dev/null
           nix eval --raw --no-update-lock-file .#packages.aarch64-darwin.ego-lite.drvPath >/dev/null
           nix eval --raw --no-update-lock-file .#checks.aarch64-darwin.ego-lite-package.drvPath >/dev/null
           nix eval --raw --no-update-lock-file .#checks.aarch64-darwin.ego-lite-overlay.drvPath >/dev/null
@@ -201,10 +197,3 @@ jobs:
           nix eval --raw --no-update-lock-file .#checks.aarch64-darwin.wordcraft-cli-package.drvPath >/dev/null
           nix eval --raw --no-update-lock-file .#checks.aarch64-darwin.wordcraft-cli-overlay.drvPath >/dev/null
           nix eval --raw --no-update-lock-file .#checks.aarch64-darwin.wordcraft-cli-module.drvPath >/dev/null
-          # ToDesk's official CAPTCHA requires a manually imported PKG. CI
-          # evaluates its integration and tests lifecycle transactions offline;
-          # a maintainer runs the native payload check before updating its hash.
-          nix eval --raw --no-update-lock-file .#packages.aarch64-darwin.todesk.drvPath >/dev/null
-          nix eval --raw --no-update-lock-file .#checks.aarch64-darwin.todesk-package.drvPath >/dev/null
-          nix eval --raw --no-update-lock-file .#checks.aarch64-darwin.todesk-overlay.drvPath >/dev/null
-          nix eval --raw --no-update-lock-file .#checks.aarch64-darwin.todesk-module.drvPath >/dev/null
