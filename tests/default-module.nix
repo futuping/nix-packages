@@ -57,9 +57,9 @@ let
   );
   # Neomacs forces Darwin import-from-derivation on a cold Store. Its complete
   # equality probe runs after the native CI job realizes that dependency.
-  binaryNames = builtins.filter (name: name != "neomacs" && (checkToDesk || name != "todesk")) (
-    builtins.attrNames expectedPackages
-  );
+  binaryNames = builtins.filter (
+    name: name != "neomacs" && name != "codex" && (checkToDesk || name != "todesk")
+  ) (builtins.attrNames expectedPackages);
   checks = {
     exportsWholeCatalog = lib.all (name: builtins.hasAttr name catalog) (
       builtins.attrNames expectedPackages
@@ -67,6 +67,16 @@ let
     binaryDerivationsAreUnchanged = lib.all (
       name: catalog.${name}.drvPath == expectedPackages.${name}.drvPath
     ) binaryNames;
+    bareCodexSelectsExpectedVersion =
+      let
+        consumer = evaluate ({ pkgs, ... }: { environment.systemPackages = [ pkgs.codex ]; });
+        expected =
+          if lib.versionAtLeast pkgs.codex.version expectedPackages.codex.version then
+            pkgs.codex
+          else
+            expectedPackages.codex;
+      in
+      map (package: package.drvPath) consumer.config.environment.systemPackages == [ expected.drvPath ];
     noApplicationsSelectedByDefault = absent.config.environment.systemPackages == [ ];
     neomacsDerivationIsUnchanged =
       !checkNeomacs || catalog.neomacs.drvPath == expectedPackages.neomacs.drvPath;

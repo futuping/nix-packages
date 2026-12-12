@@ -34,14 +34,16 @@ jobs:
         run: nix run --no-update-lock-file .#update-todesk -- --report
 
   update-packages:
-    name: Update binary packages on Apple silicon
+    name: Update packages on Apple silicon
     if: ${{ github.ref == 'refs/heads/main' }}
     # GitHub's macos-15 label is the arm64 image; macos-15-intel is separate.
     runs-on: macos-15
     # Reuse one native runner rather than requesting one for every package.
     # Each bounded action uses a fresh candidate checkout and publishes only
     # after its own validation, so a failed package cannot block the others.
-    timeout-minutes: 70
+    # The Codex Rust build runs after the shorter binary updates and can take
+    # several hours on a cold runner.
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -58,7 +60,7 @@ jobs:
 
       - name: Update ego lite
         id: ego_lite
-        uses: ./.github/actions/update-binary-package
+        uses: ./.github/actions/update-package
         timeout-minutes: 20
         continue-on-error: true
         with:
@@ -66,7 +68,7 @@ jobs:
 
       - name: Update ShardX Launcher
         id: shardx_launcher
-        uses: ./.github/actions/update-binary-package
+        uses: ./.github/actions/update-package
         timeout-minutes: 20
         continue-on-error: true
         with:
@@ -74,18 +76,27 @@ jobs:
 
       - name: Update WordCraft CLI
         id: wordcraft_cli
-        uses: ./.github/actions/update-binary-package
+        uses: ./.github/actions/update-package
         timeout-minutes: 20
         continue-on-error: true
         with:
           package: wordcraft-cli
 
-      - name: Report every binary package outcome
+      - name: Update Codex CLI from the stable release source
+        id: codex
+        uses: ./.github/actions/update-package
+        timeout-minutes: 285
+        continue-on-error: true
+        with:
+          package: codex
+
+      - name: Report every package outcome
         if: ${{ always() && !cancelled() }}
         env:
           EGO_OUTCOME: ${{ steps.ego_lite.outcome }}
           SHARDX_OUTCOME: ${{ steps.shardx_launcher.outcome }}
           WORDCRAFT_OUTCOME: ${{ steps.wordcraft_cli.outcome }}
+          CODEX_OUTCOME: ${{ steps.codex.outcome }}
         shell: bash
         run: |
           set -euo pipefail
@@ -93,7 +104,8 @@ jobs:
           for package_result in \
             "ego-lite:$EGO_OUTCOME" \
             "shardx-launcher:$SHARDX_OUTCOME" \
-            "wordcraft-cli:$WORDCRAFT_OUTCOME"; do
+            "wordcraft-cli:$WORDCRAFT_OUTCOME" \
+            "codex:$CODEX_OUTCOME"; do
             package="${package_result%%:*}"
             package_outcome="${package_result#*:}"
             printf '%s: %s\n' "$package" "$package_outcome"

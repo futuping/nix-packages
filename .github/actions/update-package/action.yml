@@ -1,23 +1,23 @@
-name: Update one binary package
-description: Validate and independently publish one binary source from a fresh main checkout.
+name: Update one package
+description: Validate and publish one package's source metadata from a fresh main checkout.
 
 inputs:
   package:
-    description: The supported package whose source should be updated.
+    description: The package whose source metadata should be updated.
     required: true
 
 runs:
   using: composite
   steps:
-    - name: Require a supported binary package
+    - name: Require a supported package
       env:
         PACKAGE: ${{ inputs.package }}
       shell: bash
       run: |
         set -euo pipefail
         case "$PACKAGE" in
-          ego-lite|shardx-launcher|wordcraft-cli) ;;
-          *) echo "error: unsupported binary package: $PACKAGE" >&2; exit 2 ;;
+          codex|ego-lite|shardx-launcher|wordcraft-cli) ;;
+          *) echo "error: unsupported package: $PACKAGE" >&2; exit 2 ;;
         esac
 
     # Retain the root checkout containing this action. Reusing a separate
@@ -76,10 +76,19 @@ runs:
 
         source="packages/$PACKAGE-source.json"
         if ! git diff --quiet -- "$source"; then
-          git add -- "$source"
-          git commit -m "chore: update $PACKAGE source"
+          publication=("$source")
+          if [[ "$PACKAGE" == codex ]]; then
+            # The release and its validated nixpkgs build recipe travel together.
+            publication+=(flake.lock)
+          fi
+          git commit -m "chore: update $PACKAGE source" -- "${publication[@]}"
           git push
           exit 0
+        fi
+
+        if [[ "$PACKAGE" == codex ]] && ! git diff --quiet -- flake.lock; then
+          echo "error: Codex build input changed without a new release" >&2
+          exit 1
         fi
 
         now="$(date +%s)"

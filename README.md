@@ -1,6 +1,6 @@
 # nix-packages
 
-Additional Nix packages that are not distributed through nixpkgs or Homebrew.
+Additional Nix packages and early stable releases for Apple Silicon.
 
 Add the flake input and follow the consumer's nixpkgs revision:
 
@@ -29,6 +29,34 @@ its owned installation can be cleaned up during the next activation. Focused
 `darwinModules.<name>` exports remain available for existing consumers.
 When ToDesk has never been selected, the shared module creates no ToDesk state
 directories and does not touch an unmanaged installation.
+
+## Codex CLI
+
+Select `codex` in `environment.systemPackages`. The default Darwin module
+compares the consumer's `pkgs.codex.version` with the last validated OpenAI
+stable release in this repository. It uses the source build while that release
+is newer. At equal or higher versions it selects the consumer's nixpkgs
+derivation, including any packaging fixes from that revision.
+
+The daily updater reads the latest [OpenAI Codex release](https://github.com/openai/codex/releases/latest),
+resolves its stable Rust tag to a commit, and pins the source, vendored Cargo
+dependencies and Apple Silicon V8 inputs. For each new release it refreshes
+the dedicated `codex-build-nixpkgs` input, which supplies the Rust toolchain,
+Codex recipe and app-server resources. CI commits this lock update and the
+release metadata together after building and checking the candidate on Apple
+Silicon. If a release needs packaging changes, consumers keep the last
+published build.
+
+To run the updater and check a candidate in a writable checkout:
+
+```sh
+nix run --no-update-lock-file .#update-codex
+nix run --no-update-lock-file .#codex-package-check
+```
+
+Refresh the consumer's `nix-packages` input and activate the system to use the
+published release. Updating the consumer's `nixpkgs` input also reevaluates
+which package supplies `codex`.
 
 ## ego lite
 
@@ -352,11 +380,11 @@ locks require rebuilding.
 
 ## Automatic updates
 
-The `Update packages` workflow checks the updater-managed binary packages
-daily at 06:37 UTC and supports manual dispatch. The three binary updaters
+The `Update packages` workflow checks the three binary packages and the Codex
+source release daily at 06:37 UTC and supports manual dispatch. These updaters
 share one Apple Silicon runner to reduce hosted runner allocation failures.
 Each starts from a fresh checkout of the latest `main`, with its own native
-validation, 20-minute budget, and source-only commit. A rejected candidate
+validation and source metadata commit. A rejected candidate
 cannot contaminate the next checkout or block the other packages' validated
 updates. Publication runs only on `main`; a final result check still fails the
 job if any package failed. A lost runner can still interrupt the remaining

@@ -4,6 +4,10 @@
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
 
+    # Keep the recipe, compiler and runtime used for source releases identical
+    # in CI and in configurations that override this flake's main nixpkgs input.
+    codex-build-nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+
     neomacs = {
       # Keep this version even when the other inputs are updated.
       url = "github:eval-exec/neomacs/ac55a92a45fb2c93a98b27d72fffb02b057f9fe5";
@@ -15,6 +19,7 @@
     {
       self,
       nixpkgs,
+      codex-build-nixpkgs,
       neomacs,
     }:
     let
@@ -146,6 +151,9 @@
                 ${pkgs.lib.optionalString (name == "update-ego-lite") ''
                   export NIX_PACKAGES_NIX_STORE=${pkgs.nix}/bin/nix-store
                 ''}
+                ${pkgs.lib.optionalString (name == "update-codex") ''
+                  export NIX_PACKAGES_NIX=${pkgs.nix}/bin/nix
+                ''}
 
                 repository_root="$(cd -- "''${NIX_PACKAGES_REPOSITORY:-$PWD}" && pwd -P)"
                 source_path="$repository_root/${source}"
@@ -196,6 +204,7 @@
                 "packages/todesk-source.json";
           }
           // nixpkgs.lib.optionalAttrs pkgs.stdenv.isDarwin {
+            update-codex = makeUpdaterApp "update-codex" "scripts.update_codex" "packages/codex-source.json";
             push-neomacs-cache = {
               type = "app";
               program = "${pkgs.writeShellScript "nix-packages-push-neomacs-cache" ''
@@ -227,6 +236,18 @@
           };
         };
       maintainer = forMaintainerSystems maintainerFor;
+      codexBuildPkgs = import codex-build-nixpkgs { system = "aarch64-darwin"; };
+      codexSourcePackage = codexBuildPkgs.callPackage ./packages/codex.nix { };
+      codexOverlay = final: prev: {
+        codex =
+          if
+            final.stdenv.hostPlatform.system == "aarch64-darwin"
+            && final.lib.versionOlder prev.codex.version codexSourcePackage.version
+          then
+            codexSourcePackage
+          else
+            prev.codex;
+      };
       egoLiteOverlay = final: _prev: {
         ego-lite = final.callPackage ./packages/ego-lite.nix { };
       };
@@ -254,6 +275,7 @@
     in
     {
       packages.aarch64-darwin = {
+        codex = codexSourcePackage;
         ego-lite = aarch64DarwinPkgs.callPackage ./packages/ego-lite.nix { };
         shardx-launcher = aarch64DarwinPkgs.callPackage ./packages/shardx-launcher.nix { };
         wordcraft-cli = aarch64DarwinPkgs.callPackage ./packages/wordcraft-cli.nix { };
@@ -262,6 +284,12 @@
       };
 
       checks.aarch64-darwin = {
+        codex-selection = import ./tests/codex-selection.nix {
+          pkgs = aarch64DarwinPkgs;
+          source = codexSourcePackage;
+          overlay = codexOverlay;
+        };
+        codex-runtime = codexSourcePackage.tests.stable-runtime;
         default-module-binary = import ./tests/default-module.nix {
           lib = nixpkgs.lib;
           pkgs = aarch64DarwinPkgs;
@@ -331,6 +359,15 @@
         }
         // maintainer.${system}.updaterApps
         // nixpkgs.lib.optionalAttrs (system == "aarch64-darwin") {
+          codex-package-check = {
+            type = "app";
+            program = "${codexBuildPkgs.writeShellScript "codex-package-check" ''
+              set -euo pipefail
+              test -e ${self.checks.aarch64-darwin.codex-selection}
+              test -e ${self.checks.aarch64-darwin.codex-runtime}
+              echo "Codex ${codexSourcePackage.version} package and overlay checks passed"
+            ''}";
+          };
           ego-lite-package-check = {
             type = "app";
             program = "${egoLitePackageCheck}";
@@ -376,6 +413,7 @@
       );
 
       overlays = {
+        codex = codexOverlay;
         ego-lite = egoLiteOverlay;
         shardx-launcher = shardxLauncherOverlay;
         wordcraft-cli = wordcraftCliOverlay;
@@ -387,6 +425,7 @@
       # package list; lifecycle modules infer their defaults from that list.
       darwinModules.default = {
         imports = [
+          self.darwinModules.codex
           self.darwinModules.ego-lite
           self.darwinModules.shardx-launcher
           self.darwinModules.wordcraft-cli
@@ -394,6 +433,12 @@
           self.darwinModules.neomacs
         ];
       };
+
+      darwinModules.codex =
+        { lib, ... }:
+        {
+          nixpkgs.overlays = lib.mkAfter [ codexOverlay ];
+        };
 
       darwinModules.ego-lite =
         { lib, ... }:

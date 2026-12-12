@@ -165,6 +165,7 @@ jobs:
           nix eval --raw .#devShells.aarch64-darwin.maintainer.drvPath >/dev/null
           nix eval --raw .#apps.aarch64-darwin.maintainer-check.program >/dev/null
           nix eval --raw --no-update-lock-file .#apps.aarch64-darwin.retry-update-ci.program >/dev/null
+          nix eval --raw --no-update-lock-file .#apps.aarch64-darwin.update-codex.program >/dev/null
           nix eval --raw --no-update-lock-file .#apps.aarch64-darwin.ego-lite-package-check.program >/dev/null
           nix eval --raw --no-update-lock-file .#apps.aarch64-darwin.ego-lite-ci-check.program >/dev/null
           nix eval --raw --no-update-lock-file .#apps.aarch64-darwin.shardx-launcher-package-check.program >/dev/null
