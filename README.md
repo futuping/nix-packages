@@ -381,7 +381,9 @@ locks require rebuilding.
 ## Automatic updates
 
 The `Update packages` workflow checks the three binary packages and the Codex
-source release daily at 06:37 UTC and supports manual dispatch. These updaters
+source release daily at 00:17 UTC (08:17 Beijing time) and supports manual
+dispatch. This timing leaves room for Codex CLI releases that follow
+overnight model announcements. These updaters
 share one Apple Silicon runner to reduce hosted runner allocation failures.
 Each starts from a fresh checkout of the latest `main`, with its own native
 validation and source metadata commit. A rejected candidate
