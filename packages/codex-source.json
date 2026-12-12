@@ -1,0 +1,11 @@
+{
+  "version": "0.177.3",
+  "rev": "58a34cdec07973026e933ce8ee6d436df11d22b9",
+  "srcHash": "sha256-+F6+o65JDjYEDPFZ0GNbDdnQuarpK1mVULhpjVS+3P0=",
+  "cargoHash": "sha256-VhI0Y14sF+WoMW8TF6tJe1/Km1qcJ0P582tU1Z3zsqs=",
+  "v8": {
+    "version": "152.2.0",
+    "archiveHash": "feab9ae0384bebaa99c1d000654462c9d42123d587185c7876aaeef7d76ff749",
+    "bindingHash": "b9d5652ebca515eb2bf4c2ee4a6551b2567117b5aa720f430d2032616dd7e3b5"
+  }
+}

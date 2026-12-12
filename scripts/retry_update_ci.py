@@ -15,10 +15,10 @@ import urllib.request
 
 API_URL = "https://api.github.com"
 WORKFLOW_PATH = ".github/workflows/update-packages.yml"
-BINARY_JOB = "Update binary packages on Apple silicon"
+PACKAGE_JOB = "Update packages on Apple silicon"
 NEOMACS_JOB = "Update Neomacs after native validation"
 TODESK_JOB = "Check ToDesk stable release for manual import"
-NATIVE_JOBS = (BINARY_JOB, NEOMACS_JOB)
+NATIVE_JOBS = (PACKAGE_JOB, NEOMACS_JOB)
 KNOWN_JOBS = (*NATIVE_JOBS, TODESK_JOB)
 PAUSED_JOBS = (NEOMACS_JOB, TODESK_JOB)
 CAPACITY_FAILURE = (

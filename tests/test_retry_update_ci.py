@@ -33,7 +33,7 @@ def run_fixture(attempt=1):
 def jobs_fixture(attempt=1):
     jobs = []
     for identifier, name in enumerate((
-        "Update binary packages on Apple silicon",
+        "Update packages on Apple silicon",
         "Update Neomacs after native validation",
         "Check ToDesk stable release for manual import",
     ), 1):
@@ -117,7 +117,7 @@ class RetryDecisionTests(unittest.TestCase):
         result = self.decide(self.make_client(jobs=jobs))
         self.assertTrue(result["retry"])
         self.assertEqual(result["failed_jobs"], [
-            {"id": 1, "name": "Update binary packages on Apple silicon"}
+            {"id": 1, "name": "Update packages on Apple silicon"}
         ])
 
         jobs[1]["runner_id"] = 100

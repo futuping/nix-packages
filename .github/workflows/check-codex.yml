@@ -1,0 +1,40 @@
+name: Check Codex CLI
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: &codex-paths
+      - flake.nix
+      - flake.lock
+      - 'packages/codex*'
+      - 'scripts/*codex*'
+      - scripts/network.py
+      - 'tests/*codex*'
+      - .github/workflows/check-codex.yml
+      - .github/workflows/update-packages.yml
+      - .github/actions/update-package/action.yml
+  push:
+    branches: [main]
+    paths: *codex-paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-codex-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  codex:
+    name: Build and test Codex on Apple silicon
+    runs-on: macos-15
+    timeout-minutes: 285
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
+      - name: Test the pinned release and app-server on Apple silicon
+        run: |
+          test "$(uname -m)" = arm64
+          nix run --no-update-lock-file .#codex-package-check
