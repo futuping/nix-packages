@@ -1,8 +1,8 @@
 {
-  "version": "0.6.5.30",
-  "bundleVersion": "6.5.30",
+  "version": "0.6.5.32",
+  "bundleVersion": "6.5.32",
   "url": "https://cdn.ego.app/setup/macos/arm64/egolite.dmg",
-  "hash": "sha256-HIB/T3JIJVH9KmH176+fUlFwuZJ/b38JazMdKqD10DU=",
-  "upstreamHash": "sha256:1c807f4f72482551fd2a61f5efaf9f525170b9927f6f7f096b331d2aa0f5d035",
-  "s3VersionId": "3kijf1VOJmb4LhLdqGosSjiVgNa70Olu"
+  "hash": "sha256-SfHCL2OnfkgvcQz5SgVcxLzfCMPHs7R3whzPqV55v+E=",
+  "upstreamHash": "sha256:49f1c22f63a77e482f710cf94a055cc4bcdf08c3c7b3b477c21ccfa95e79bfe1",
+  "s3VersionId": "RQqbtbbmUgZoRxJQy4PTUuaNRUlpK3qI"
 }
