@@ -1,8 +1,8 @@
 {
-  "version": "0.177.4",
-  "rev": "50c90d2e9294930c2a5ee77eb106498f1e2a096e",
-  "srcHash": "sha256-KPYgvk+sJ68urq3E+J/HlvAhv18s21kSCJ0f+z62ABA=",
-  "cargoHash": "sha256-VhI0Y14sF+WoMW8TF6tJe1/Km1qcJ0P582tU1Z3zsqs=",
+  "version": "0.178.0",
+  "rev": "1009efd55b938f3e7c7e04d2ca19e4e54b2d389d",
+  "srcHash": "sha256-ls/Hb3jtxm2XpWPpIh3cDmAgs0PDv65oMxF1vXmSkLQ=",
+  "cargoHash": "sha256-X6rgy9ZvkJ4GN/eRWI27JNqSjzdhFUaQMR9JqZCuKIU=",
   "v8": {
     "version": "152.2.0",
     "archiveHash": "feab9ae0384bebaa99c1d000654462c9d42123d587185c7876aaeef7d76ff749",
