@@ -5,6 +5,9 @@ inputs:
   package:
     description: The package whose source metadata should be updated.
     required: true
+  cachix-token:
+    description: Cache write token for the validated Codex release.
+    required: false
 
 runs:
   using: composite
@@ -44,6 +47,7 @@ runs:
       run: nix run --no-update-lock-file ".#update-$PACKAGE"
 
     - name: Validate the changed package before publishing
+      id: validate
       env:
         PACKAGE: ${{ inputs.package }}
       shell: bash
@@ -52,12 +56,26 @@ runs:
         set -euo pipefail
         if ! git diff --quiet -- "packages/$PACKAGE-source.json"; then
           nix run --no-update-lock-file ".#$PACKAGE-package-check"
+          echo 'changed=true' >> "$GITHUB_OUTPUT"
         fi
+
+    - name: Publish and verify the Codex cache before committing its pin
+      id: cache
+      if: >-
+        ${{ inputs.package == 'codex' && steps.validate.outputs.changed == 'true'
+            && github.ref == 'refs/heads/main'
+            && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+      env:
+        CACHIX_AUTH_TOKEN: ${{ inputs.cachix-token }}
+      shell: bash
+      working-directory: candidate
+      run: nix run --no-update-lock-file .#push-codex-cache
 
     - name: Commit only this package or keep the schedule active
       if: ${{ github.ref == 'refs/heads/main' }}
       env:
         GH_PUSH_TOKEN: ${{ github.token }}
+        CACHE_OUTCOME: ${{ steps.cache.outcome }}
         PACKAGE: ${{ inputs.package }}
       shell: bash
       working-directory: candidate
@@ -78,6 +96,7 @@ runs:
         if ! git diff --quiet -- "$source"; then
           publication=("$source")
           if [[ "$PACKAGE" == codex ]]; then
+            test "$CACHE_OUTCOME" = success
             # The release and its validated nixpkgs build recipe travel together.
             publication+=(flake.lock)
           fi

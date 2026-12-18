@@ -47,6 +47,19 @@ release metadata together after building and checking the candidate on Apple
 Silicon. If a release needs packaging changes, consumers keep the last
 published build.
 
+Validated Apple Silicon releases use the [utitsoga binary cache](#binary-cache).
+The updater publishes the Codex package and its runtime dependencies after
+the package and app-server checks pass. It then downloads the signed closure
+into an empty store with builders disabled before committing the release
+metadata and lock. Pull requests have read-only access. A trusted main-branch
+run of `Check Codex CLI` also checks substitution on a fresh Linux runner.
+
+To refill an evicted entry, run `Check Codex CLI` on `main`. For an older
+release, supply the full SHA of its published main-branch commit as
+`pin_commit`. The job restores just the release metadata and lock in its
+temporary checkout. It uses the current publisher and does not change main.
+Consumers need the cache settings below and an exact matching store path.
+
 To run the updater and check a candidate in a writable checkout:
 
 ```sh
@@ -326,7 +339,7 @@ environment.systemPackages = with pkgs; [
 
 ### Binary cache
 
-Validated Apple Silicon Neomacs builds are published to the public `utitsoga`
+Validated Apple Silicon Codex and Neomacs builds share the public `utitsoga`
 Cachix cache. Consumers can add it without installing Cachix or changing the
 bare package selection:
 
@@ -493,7 +506,8 @@ nix run --no-update-lock-file .#maintainer-check
 ```
 
 After native package validation, maintainers can publish the selected checkout
-with `nix run --no-update-lock-file .#push-neomacs-cache`. The app uses the
+with `nix run --no-update-lock-file .#push-codex-cache` or
+`nix run --no-update-lock-file .#push-neomacs-cache`. These apps use the
 repository's locked Nix and Cachix executables. Set `CACHIX_AUTH_TOKEN` only in
 the publishing process environment; never put a token in the flake, source
 files, URLs, or command arguments. CI obtains it from the repository's

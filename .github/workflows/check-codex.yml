@@ -2,6 +2,11 @@ name: Check Codex CLI
 
 on:
   workflow_dispatch:
+    inputs:
+      pin_commit:
+        description: Optional full commit SHA from main to refill a previous Codex cache entry
+        type: string
+        required: false
   pull_request:
     paths: &codex-paths
       - flake.nix
@@ -21,7 +26,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: check-codex-${{ github.ref }}
+  group: check-codex-${{ github.ref }}-${{ inputs.pin_commit || 'current' }}
   cancel-in-progress: true
 
 jobs:
@@ -32,9 +37,50 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
+          fetch-depth: 0
           persist-credentials: false
+      - name: Select a previously published Codex pin
+        if: ${{ inputs.pin_commit != '' }}
+        env:
+          PIN_COMMIT: ${{ inputs.pin_commit }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$PIN_COMMIT" =~ ^[0-9a-f]{40}$ ]]
+          git rev-list --first-parent HEAD | grep -Fx "$PIN_COMMIT" >/dev/null
+          # Keep the trusted publisher and tests from the current checkout.
+          git restore --source="$PIN_COMMIT" -- packages/codex-source.json flake.lock
       - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
+        with:
+          extra_nix_config: &codex-cache |
+            extra-substituters = https://utitsoga.cachix.org
+            extra-trusted-public-keys = utitsoga.cachix.org-1:vEIve6o6RwvjUotznYxEDqQmBPV8SWaOupBsA2GAq4k=
       - name: Test the pinned release and app-server on Apple silicon
         run: |
           test "$(uname -m)" = arm64
           nix run --no-update-lock-file .#codex-package-check
+      - name: Publish the validated Codex package and check its cache
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+        env:
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
+        run: nix run --no-update-lock-file .#push-codex-cache
+
+  codex-cache-consumer:
+    name: Verify Codex is downloadable without building
+    needs: codex
+    if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ inputs.pin_commit || github.sha }}
+          persist-credentials: false
+      - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
+        with:
+          extra_nix_config: *codex-cache
+      - name: Substitute the exact Apple Silicon package on a fresh runner
+        run: |
+          nix build --no-link --no-update-lock-file --print-out-paths \
+            --max-jobs 0 --builders "" .#packages.aarch64-darwin.codex

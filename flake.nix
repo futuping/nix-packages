@@ -170,6 +170,17 @@
               type = "app";
               program = "${program}";
             };
+          makeCachePublisher = name: script: {
+            type = "app";
+            program = "${pkgs.writeShellScript "nix-packages-push-${name}-cache" ''
+              set -euo pipefail
+              export NIX_PACKAGES_NIX=${pkgs.nix}/bin/nix
+              export NIX_PACKAGES_NIX_STORE=${pkgs.nix}/bin/nix-store
+              export NIX_PACKAGES_CACHIX=${pkgs.cachix}/bin/cachix
+              export PATH=${pkgs.lib.makeBinPath [ pkgs.coreutils ]}:"$PATH"
+              exec ${pkgs.bash}/bin/bash ${script} "$@"
+            ''}";
+          };
         in
         {
           devShell = pkgs.mkShellNoCC {
@@ -205,16 +216,8 @@
           }
           // nixpkgs.lib.optionalAttrs pkgs.stdenv.isDarwin {
             update-codex = makeUpdaterApp "update-codex" "scripts.update_codex" "packages/codex-source.json";
-            push-neomacs-cache = {
-              type = "app";
-              program = "${pkgs.writeShellScript "nix-packages-push-neomacs-cache" ''
-                set -euo pipefail
-                export NIX_PACKAGES_NIX=${pkgs.nix}/bin/nix
-                export NIX_PACKAGES_CACHIX=${pkgs.cachix}/bin/cachix
-                export PATH=${pkgs.lib.makeBinPath [ pkgs.coreutils ]}:"$PATH"
-                exec ${pkgs.bash}/bin/bash ${./scripts/push_neomacs_cache.sh} "$@"
-              ''}";
-            };
+            push-codex-cache = makeCachePublisher "codex" ./scripts/push_codex_cache.sh;
+            push-neomacs-cache = makeCachePublisher "neomacs" ./scripts/push_neomacs_cache.sh;
             update-neomacs = {
               type = "app";
               program = "${pkgs.writeShellScript "nix-packages-update-neomacs" ''
