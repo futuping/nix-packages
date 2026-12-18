@@ -15,6 +15,8 @@ fi
 : "${NIX_PACKAGES_NIX_STORE:?run through nix run .#push-codex-cache}"
 : "${NIX_PACKAGES_CACHIX:?run through nix run .#push-codex-cache}"
 : "${CACHIX_AUTH_TOKEN:?a Cachix write token is required}"
+# Only the two Cachix write commands need the token.
+export -n CACHIX_AUTH_TOKEN
 cd -- "${NIX_PACKAGES_REPOSITORY:-$PWD}"
 if [[ ! -f flake.nix || ! -f flake.lock || ! -f packages/codex-source.json ||
       ! -f packages/codex.nix || ! -f scripts/push_codex_cache.sh ]]; then
@@ -25,7 +27,6 @@ fi
 # Recheck availability for this exact pin with compilation disabled. Only
 # publish the package and the runtime references Cachix follows from it.
 output="$(
-  unset CACHIX_AUTH_TOKEN
   flags=(--no-link --no-update-lock-file --max-jobs 0 --builders "")
   "$NIX_PACKAGES_NIX" build "${flags[@]}" \
     .#checks.aarch64-darwin.codex-selection .#checks.aarch64-darwin.codex-runtime || exit $?
@@ -35,8 +36,7 @@ if [[ ! "$output" =~ ^/nix/store/[a-z0-9]{32}-codex-[0-9]+\.[0-9]+\.[0-9]+$ ]]; 
   echo 'error: unexpected Codex output path' >&2
   exit 1
 fi
-"$NIX_PACKAGES_CACHIX" push utitsoga "$output"
-unset CACHIX_AUTH_TOKEN
+CACHIX_AUTH_TOKEN="$CACHIX_AUTH_TOKEN" "$NIX_PACKAGES_CACHIX" push utitsoga "$output"
 
 # Verify the closure before the updater commits its pin. Start with an empty
 # store and a fresh narinfo cache to avoid reusing a negative pre-build lookup.
@@ -55,3 +55,8 @@ XDG_CACHE_HOME="$scratch/cache" "$NIX_PACKAGES_NIX_STORE" \
   --realise "$output" --no-gc-warning
 test -x "$scratch/empty$output/bin/codex"
 printf 'Verified Codex from an empty store: %s\n' "$output"
+
+# Move the single retained revision only after signature-checked substitution.
+CACHIX_AUTH_TOKEN="$CACHIX_AUTH_TOKEN" "$NIX_PACKAGES_CACHIX" pin \
+  utitsoga codex-aarch64-darwin "$output" --keep-revisions 1
+printf 'Pinned codex-aarch64-darwin in utitsoga: %s\n' "$output"

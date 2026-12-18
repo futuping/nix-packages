@@ -37,6 +37,9 @@ jobs:
   update-packages:
     name: Update packages on Apple silicon
     if: ${{ github.ref == 'refs/heads/main' }}
+    concurrency:
+      group: codex-cache-main
+      cancel-in-progress: false
     # GitHub's macos-15 label is the arm64 image; macos-15-intel is separate.
     runs-on: macos-15
     # Reuse one native runner rather than requesting one for every package.

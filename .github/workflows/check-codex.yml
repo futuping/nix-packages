@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       pin_commit:
-        description: Optional full commit SHA from main to refill a previous Codex cache entry
+        description: Optional full commit SHA from main to test a historical release without publishing
         type: string
         required: false
   pull_request:
@@ -34,6 +34,12 @@ jobs:
     name: Build and test Codex on Apple silicon
     runs-on: macos-15
     timeout-minutes: 285
+    # Serialize current-release publishers with the daily updater.
+    concurrency:
+      group: ${{ github.ref == 'refs/heads/main' && !inputs.pin_commit && 'codex-cache-main' || github.run_id }}
+      cancel-in-progress: false
+    outputs:
+      published: ${{ steps.publish.outputs.published }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -60,22 +66,36 @@ jobs:
         run: |
           test "$(uname -m)" = arm64
           nix run --no-update-lock-file .#codex-package-check
-      - name: Publish the validated Codex package and check its cache
-        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+      - name: Check that this run still represents main
+        id: current
+        if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && !inputs.pin_commit }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          main_ref="$(git ls-remote --exit-code origin refs/heads/main)"
+          if [[ "${main_ref%%[[:space:]]*}" == "$GITHUB_SHA" ]]; then
+            echo 'publish=true' >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping cache publication for a superseded commit."
+          fi
+      - name: Publish, verify and pin the current Codex package
+        id: publish
+        if: ${{ steps.current.outputs.publish == 'true' }}
         env:
           CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
-        run: nix run --no-update-lock-file .#push-codex-cache
+        run: |
+          nix run --no-update-lock-file .#push-codex-cache
+          echo 'published=true' >> "$GITHUB_OUTPUT"
 
   codex-cache-consumer:
     name: Verify Codex is downloadable without building
     needs: codex
-    if: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' }}
+    if: ${{ needs.codex.outputs.published == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ inputs.pin_commit || github.sha }}
           persist-credentials: false
       - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
         with:

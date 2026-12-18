@@ -49,15 +49,15 @@ published build.
 
 Validated Apple Silicon releases use the [utitsoga binary cache](#binary-cache).
 The updater publishes the Codex package and its runtime dependencies after
-the package and app-server checks pass. It then downloads the signed closure
-into an empty store with builders disabled before committing the release
-metadata and lock. Pull requests have read-only access. A trusted main-branch
+the package and app-server checks pass. It downloads the signed closure into
+an empty store with builders disabled, then moves the `codex-aarch64-darwin`
+pin to that verified output. Each step must succeed before CI commits the
+release metadata and lock. Pull requests have read-only access. A trusted main-branch
 run of `Check Codex CLI` also checks substitution on a fresh Linux runner.
 
-To refill an evicted entry, run `Check Codex CLI` on `main`. For an older
-release, supply the full SHA of its published main-branch commit as
-`pin_commit`. The job restores just the release metadata and lock in its
-temporary checkout. It uses the current publisher and does not change main.
+To restore the current cache entry, run `Check Codex CLI` on `main` with
+the default inputs. Supplying a historical main-branch SHA as `pin_commit`
+runs the package checks only. Superseded commits also skip publication.
 Consumers need the cache settings below and an exact matching store path.
 
 To run the updater and check a candidate in a writable checkout:
@@ -383,13 +383,10 @@ The cache's 5 GB allowance counts compressed stored data, not the uncompressed
 local closure, and Cachix normally excludes paths already available from
 `cache.nixos.org`. At capacity, its
 [garbage collector](https://docs.cachix.org/garbage-collection) evicts unpinned
-paths by last access time; it does not implement "replace the previous app
-version" semantics. This workflow neither creates pins nor deletes cached
-paths. If explicit latest-version retention is added later, bound the pin's
-[revision count](https://docs.cachix.org/pins#controlling-retention-with-pins):
-pin revisions otherwise accumulate indefinitely. Verify the new cache upload
-before changing retention, and remember that eviction can make old consumer
-locks require rebuilding.
+paths by last access time. Codex uses [one retained revision](https://docs.cachix.org/pins)
+with `--keep-revisions 1`. Only the latest verified Codex closure is protected.
+Earlier revisions become eligible for garbage collection, so older consumer
+locks can eventually require a rebuild.
 
 ## Automatic updates
 
